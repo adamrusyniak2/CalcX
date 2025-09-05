@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Sales Intelligence — 2025 Command Center (v3.0 full rebuild)</title>
+<style>
+:root{--bg:#0b0e15;--panel:#141a24;--mut:#1b2330;--grid:#223045;--text:#e8eef7;--sub:#b7c2d0;--accent:#6ea8fe;--ok:#33d69f;--warn:#f5a524;--bad:#ff5d5d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 Inter,system-ui}
+.wrap{max-width:1640px;margin:0 auto;padding:22px}
+h1{margin:6px 0 16px;font-size:28px;letter-spacing:.3px;color:var(--accent)}
+h2{margin:22px 0 10px;font-size:14px;color:var(--sub);text-transform:uppercase;letter-spacing:.6px}
+.panel{background:var(--panel);border:1px solid var(--grid);border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 0 18px rgba(0,0,0,0.35);position:relative}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.kpi{background:var(--mut);border:1px solid var(--grid);border-radius:12px;padding:12px;transition:transform .2s}
+.kpi:hover{transform:scale(1.03);box-shadow:0 0 12px rgba(110,168,254,.4)}
+.kpi h3{margin:0;color:var(--sub);font:800 12px/1 Inter;letter-spacing:.4px;text-transform:uppercase}
+.kpi .v{font:900 24px/1.2 Inter;margin-top:6px}
+.kpi .s{color:var(--sub);font-size:13px}
+.legend{display:flex;gap:18px;align-items:center;font-size:16px;color:var(--text);flex-wrap:wrap;margin:10px 0 0}
+.legend i{display:inline-block;width:18px;height:14px;border-radius:4px;border:1px solid var(--grid);margin-right:6px;vertical-align:middle}
+.grid21{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}
+.grid22{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+canvas{width:100%;height:400px;display:block;background:#0f141f;border:1px solid var(--grid);border-radius:12px}
+.axisnote{color:var(--sub);font-size:13px;margin-top:6px}
+ul{margin:8px 0 0 18px}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+.pill{display:inline-block;padding:4px 10px;border:1px solid var(--grid);border-radius:999px;background:#0f141f;color:#cfe2ff;font-size:13px;margin:2px 6px 8px 0}
+.forecastShade{position:absolute;inset:0 0 0 0;pointer-events:none}
+.controls{display:flex;gap:12px;align-items:center;margin:8px 0}
+select,button{background:#101725;color:var(--text);border:1px solid var(--grid);border-radius:10px;padding:6px 10px}
+@media (max-width:1200px){.kpis{grid-template-columns:repeat(3,1fr)} .grid21{grid-template-columns:1fr} .grid22{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Sales Intelligence — 2025 Command Center</h1>
+
+<!-- KPI główne -->
+<div class="panel"><div class="kpis" id="kpiGrid"></div></div>
+
+<!-- KPI finansowe (precyzyjny podział) -->
+<div class="panel"><div class="kpis" id="kpiFin"></div></div>
+
+<!-- Wykresy top-level -->
+<div class="grid21">
+<div class="panel">
+<div class="forecastShade"></div>
+<h2>Total miesięcznie — Forecast (stack BU) + Target (linie)</h2>
+<canvas id="cStack"></canvas>
+<div class="legend">
+<span><i style="background:#1e90ff"></i>BU1</span>
+<span><i style="background:#4caf50"></i>BU2</span>
+<span><i style="background:#ff9800"></i>BU3</span>
+<span><i style="background:#e91e63"></i>BU4</span>
+<span><i style="background:#dfe6f1"></i>Suma Forecast (F)</span>
+<span><i style="background:#9aa6b2"></i>Suma Target (T)</span>
+</div>
+<div class="axisnote">Szrafowanie IX–XII = koszty forecast.
+</div>
+</div>
+<div class="panel">
+<div class="forecastShade"></div>
+<h2>Narastająco — Forecast (F) vs Target (T)</h2>
+<canvas id="cCum"></canvas>
+<div class="legend">
+<span><i style="background:#dfe6f1"></i>Forecast (F)</span>
+<span><i style="background:#9aa6b2"></i>Target (T)</span>
+</div>
+</div>
+</div>
+
+<div class="grid21">
+<div class="panel">
+<h2>Udział BU w roku — Forecast (F) vs Target (T)</h2>
+<canvas id="cShare"></canvas>
+<div class="legend">
+<span><i style="background:#7cb342"></i>Forecast (F)</span>
+<span><i style="background:#f06292"></i>Target (T)</span>
+</div>
+</div>
+<div class="panel">
+<h2>GAP roczny vs Target — wkład BU (poziomy)</h2>
+<canvas id="cGapBU"></canvas>
+<div class="legend">
+<span><i style="background:#33d69f"></i>Nadwyżka</span>
+<span><i style="background:#ff5d5d"></i>Niedobór</span>
+</div>
+</div>
+</div>
+
+<div class="grid21">
+<div class="panel">
+<h2>Momentum — H1 (I–VI) vs H2 (VII–XII) per BU</h2>
+<canvas id="cH12"></canvas>
+<div class="legend">
+<span><i style="background:#7cb342"></i>H1</span>
+<span><i style="background:#f06292"></i>H2</span>
+</div>
+</div>
+<div class="panel">
+<div class="forecastShade"></div>
+<h2>Odchylenie miesięczne (TOTAL): F − T</h2>
+<canvas id="cDeltaM"></canvas>
+<div class="legend">
+<span><i style="background:#33d69f"></i>Na plus</span>
+<span><i style="background:#ff5d5d"></i>Na minus</span>
+</div>
+</div>
+</div>
+
+<div class="panel">
+<h2>Per‑BU — Forecast vs Target (miesięcznie)</h2>
+<div class="grid22">
+<div><div class="pill">BU1</div><canvas id="bubu1"></canvas></div>
+<div><div class="pill">BU2</div><canvas id="bubu2"></canvas></div>
+<div><div class="pill">BU3</div><canvas id="bubu3"></canvas></div>
+<div><div class="pill">BU4</div><canvas id="bubu4"></canvas></div>
+</div>
+<div class="legend">
+<span><i style="background:#6ea8fe"></i>Forecast (F)</span>
+<span><i style="background:#f5a524"></i>Target (T)</span>
+</div>
+</div>
+
+<div class="panel">
+<h2>Sezonowość — Heatmap (PLN)</h2>
+<div class="axisnote">Oś Y: BU1–BU4 · Oś X: miesiące 2025</div>
+<div id="heat" style="display:grid;grid-template-columns:repeat(13,1fr);gap:2px"></div>
+<div class="legend" style="margin-top:8px">
+<span><i id="lg1"></i>niski</span>
+<span><i id="lg2"></i>średni</span>
+<span><i id="lg3"></i>wysoki</span>
+</div>
+</div>
+
+<div class="grid21">
+<div class="panel">
+<div class="forecastShade"></div>
+<h2>Total: Przychód (F) i Koszty (BU + Overhead) — słupki; Marża % — linia (oś prawa)</h2>
+<canvas id="cGM"></canvas>
+<div class="legend">
+<span><i style="background:#6ea8fe"></i>Przychód (F)</span>
+<span><i style="background:#e57373"></i>Koszty BU (mierzone)</span>
+<span><i style="background:#ffb3b3"></i>Koszty BU (forecast)</span>
+<span><i style="background:#ef9a9a"></i>Overhead (alokowany)</span>
+<span><i style="background:#33d69f"></i>Marża % (oś prawa)</span>
+</div>
+<div class="axisnote">Overhead alokowany proporcjonalnie do przychodu miesięcznego; roczny udział OH ≈ <span id="ohShareLbl"></span> kosztów całkowitych.</div>
+</div>
+<div class="panel">
+<h2>Cost‑to‑Revenue (C/R) — roczne + miesięczne per BU</h2>
+<canvas id="cCR"></canvas>
+<div class="legend">
+<span><i style="background:#9aa6b2"></i>C/R (roczne)</span>
+<span><i style="background:#1e90ff"></i>BU1 (mies.)</span>
+<span><i style="background:#4caf50"></i>BU2 (mies.)</span>
+<span><i style="background:#ff9800"></i>BU3 (mies.)</span>
+<span><i style="background:#e91e63"></i>BU4 (mies.)</span>
+</div>
+<canvas id="cCRm" style="margin-top:10px;height:320px"></canvas>
+</div>
+</div>
+
+<!-- NOWE: trendy kosztów i struktura -->
+<div class="grid21">
+<div class="panel">
+<h2>Trendy kosztów per BU (miesięcznie)</h2>
+<canvas id="cCostTrendBU"></canvas>
+<div class="legend">
+<span><i style="background:#1e90ff"></i>BU1</span>
+<span><i style="background:#4caf50"></i>BU2</span>
+<span><i style="background:#ff9800"></i>BU3</span>
+<span><i style="background:#e91e63"></i>BU4</span>
+</div>
+</div>
+<div class="panel">
+<h2>Struktura kosztów BU — 100% (BD/AM/CD/CM)</h2>
+<canvas id="cStack100"></canvas>
+<div class="legend">
+<span><i style="background:#42a5f5"></i>BD</span>
+<span><i style="background:#ab47bc"></i>AM</span>
+<span><i style="background:#ff7043"></i>CD</span>
+<span><i style="background:#66bb6a"></i>CM</span>
+</div>
+</div>
+</div>
+
+<div class="panel">
+<h2>Trendy kategorii kosztów (firma) — BD / AM / CD / CM</h2>
+<canvas id="cCatTrend"></canvas>
+<div class="legend">
+<span><i style="background:#42a5f5"></i>BD</span>
+<span><i style="background:#ab47bc"></i>AM</span>
+<span><i style="background:#ff7043"></i>CD</span>
+<span><i style="background:#66bb6a"></i>CM</span>
+</div>
+<div class="axisnote">Miesięczny profil aproksymowany proporcjonalnie do kosztów BU w danym miesiącu.</div>
+</div>
+
+<!-- PORÓWNANIE BU -->
+<div class="panel">
+<h2>Porównanie BU — przychód, koszty (w tym OH), marża %</h2>
+<div class="controls">
+<label>Wybierz BU A: <select id="selA"><option>BU1</option><option>BU2</option><option>BU3</option><option>BU4</option></select></label>
+<label>BU B: <select id="selB"><option>BU2</option><option>BU1</option><option>BU3</option><option>BU4</option></select></label>
+<button id="btnSwap">Zamień</button>
+</div>
+<canvas id="cCompare"></canvas>
+<div class="legend">
+<span><i style="background:#6ea8fe"></i>Przychód</span>
+<span><i style="background:#ef9a9a"></i>Koszty (BU + OH alok.)</span>
+<span><i style="background:#33d69f"></i>Marża % (oś prawa)</span>
+</div>
+</div>
+
+<div class="grid21">
+<div class="panel">
+<h2>Overhead — udział w kosztach firmy</h2>
+<canvas id="cOH"></canvas>
+<div class="legend">
+<span><i style="background:#e57373"></i>Koszty BU (suma)</span>
+<span><i style="background:#ffb3b3"></i>Overhead (alokowany)</span>
+</div>
+</div>
+<div class="panel">
+<h2>Uwagi</h2>
+<ul>
+<li>KPI „Udział BU w <b>F</b>” = udział w rocznym Forecast; „Udział BU w <b>T</b>” = udział w rocznym Target.</li>
+<li>Oś X/Y: czcionka powiększona ×2 dla czytelności.</li>
+<li>OH model: domyślnie 35% udziału w kosztach całkowitych; alokacja proporcjonalna do przychodu miesięcznego.</li>
+</ul>
+</div>
+</div>
+
+<div class="panel"><h2>Alerty (automatyczne)</h2><ul id="alerts"></ul></div>
+<div class="panel"><h2>Priorytety & Rekomendacje</h2><ul id="recs"></ul></div>
+</div>
+
+<script>
+// ====== Parametry i util ======
+const months=["2025-01","2025-02","2025-03","2025-04","2025-05","2025-06","2025-07","2025-08","2025-09","2025-10","2025-11","2025-12"];
+const AXIS_FONT=28; // czytelniejsze osie
+const fmt=n=> (Math.round(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g," ")+" PLN";
+const pct=n=> (n*100).toFixed(1)+"%";
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const cumulative=a=>{let r=[],acc=0; for(let v of a){acc+=v; r.push(acc)} return r};
+
+// ====== Forecast revenue 2025 ======
+const F={
+BU1:[1419825,1645096,1594656,1572291,1447322,1487682,1209640,1100041,1006623,1016218,1115589,1110589],
+BU2:[536683,536066,341644,104720,354351,353619,352285,451780,355280,533496,506880,352880],
+BU3:[211075,348923,450374,507004,793322,409111,518540,788988,1328036,1285249,1006603,677365],
+BU4:[371150,416425,434710,354150,961150,815150,352650,691750,639550,1194550,989550,934550]
+};
+
+// ====== Target TOTAL + BU2..BU4 (BU1 = reszta) ======
+const T_TOTAL=[2397455,2567183,2915706,3012975,3012975,2923972,3335256,3058901,3276139,3519891,3431421,3594822];
+const T={
+BU2:[527000,565000,641000,633000,633000,614000,734000,673000,721000,845000,824000,863000],
+BU3:[527440,564780,641455,783373,783373,760232,833813,764725,819034,844773,823541,826809],
+BU4:[336000,359000,408000,482000,482000,468000,567000,520000,557000,634000,618000,683000]
+};
+T.BU1=months.map((_,i)=> Math.max(0, T_TOTAL[i]-T.BU2[i]-T.BU3[i]-T.BU4[i]));
+
+// ====== Koszty BU: mierzone (I–VIII) + forecast (IX–XII) ======
+const C_MEAS={
+BU1:[676765.863,789274.8718,841157.201,770904.29835,694560.9341,834067.21905,857380.645,807505.5955,0,0,0,0],
+BU2:[316729.929,299352.626,373862.979,277555.346,317151.045,330185.378,408347.553,296966.7145,0,0,0,0],
+BU3:[323236.2055,332045.3305,439921.137,350289.695,380686.577,423608.408,373431.1205,302736.2265,0,0,0,0],
+BU4:[294269.416,296746.8915,321497.883,412619.339,404062.9084,432026.295,374295.585,351696.561,0,0,0,0]
+};
+const C_FCST={
+BU1:[0,0,0,0,0,0,0,0,786076.95334375,786076.95334375,786076.95334375,786076.95334375],
+BU2:[0,0,0,0,0,0,0,0,336394.321625,336394.321625,336394.321625,336394.321625],
+BU3:[0,0,0,0,0,0,0,0,393494.3375625,393494.3375625,393494.3375625,393494.3375625],
+BU4:[0,0,0,0,0,0,0,0,360901.8598625,360901.8598625,360901.8598625,360901.8598625]
+};
+
+// ====== Kategorie kosztów rocznie per BU + OH (na potrzeby struktur/trendów) ======
+const ACT={
+BD:[6284.183383333334, 94.75, 33166.03333333333, 22346.416666666668],
+AM:[73529.66333333333, 155427.58333333334, 265978.0916666667, 118214.18666666668],
+CD:[4900527.504999999, 1798177.995, 1877079.25, 2143987.1800000002],
+CM:[1310249.67, 738585.03, 973431.32, 611754.42],
+OH:20801828.68 // nie używamy bezpośrednio; OH wyznaczany z modelu udziału
+};
+
+// ====== Overhead — model udziału w kosztach całkowitych ======
+const OH_TARGET_SHARE=0.35; // docelowo 35% kosztów całkowitych
+const C_BU_M=months.map((_,i)=> (C_MEAS.BU1[i]+C_MEAS.BU2[i]+C_MEAS.BU3[i]+C_MEAS.BU4[i]) + (C_FCST.BU1[i]+C_FCST.BU2[i]+C_FCST.BU3[i]+C_FCST.BU4[i]));
+const BU_TOTAL_Y=sum(C_BU_M);
+const totalF_M=months.map((_,i)=>F.BU1[i]+F.BU2[i]+F.BU3[i]+F.BU4[i]);
+const F_YEAR=sum(totalF_M);
+// z definicji udziału w kosztach: OH = s/(1-s) * BU
+const OH_TOTAL_TARGET=(OH_TARGET_SHARE/(1-OH_TARGET_SHARE))*BU_TOTAL_Y;
+const OH_M=totalF_M.map(v=> OH_TOTAL_TARGET * (v/Math.max(1,F_YEAR)) );
+
+// ====== Agregaty i wskaźniki ======
+const totalT_M=months.map((_,i)=>T.BU1[i]+T.BU2[i]+T.BU3[i]+T.BU4[i]);
+const totalC_M=months.map((_,i)=> C_BU_M[i]+OH_M[i]);
+const GM_M=months.map((_,i)=> totalF_M[i]-totalC_M[i]);
+const GMp_M=months.map((_,i)=> totalF_M[i]>0? GM_M[i]/totalF_M[i] : 0);
+
+const totalF_Y=sum(totalF_M), totalT_Y=sum(totalT_M), totalBU_Y=sum(C_BU_M), totalOH_Y=sum(OH_M), totalC_Y=totalBU_Y+totalOH_Y, GM_Y=totalF_Y-totalC_Y;
+const ytdF=sum(totalF_M.slice(0,8)), ytdT=sum(totalT_M.slice(0,8)), ytdBU=sum(C_BU_M.slice(0,8)), ytdOH=sum(OH_M.slice(0,8)), ytdC=ytdBU+ytdOH, ytdGM=ytdF-ytdC;
+const attY= totalF_Y/Math.max(1,totalT_Y); const ytdAtt=ytdF/Math.max(1,ytdT); const gapY= totalT_Y-totalF_Y;
+const bestIdx= totalF_M.indexOf(Math.max(...totalF_M));
+const sharesF=[sum(F.BU1),sum(F.BU2),sum(F.BU3),sum(F.BU4)].map(v=>v/Math.max(1,totalF_Y));
+const sharesT=[sum(T.BU1),sum(T.BU2),sum(T.BU3),sum(T.BU4)].map(v=>v/Math.max(1,totalT_Y));
+
+function CR_monthly(bu){const c=months.map((_,i)=> (C_MEAS[bu][i]||0)+(C_FCST[bu][i]||0)); return F[bu].map((v,i)=> v>0? c[i]/v : 0)}
+const CRm={BU1:CR_monthly('BU1'),BU2:CR_monthly('BU2'),BU3:CR_monthly('BU3'),BU4:CR_monthly('BU4')};
+const CRr=['BU1','BU2','BU3','BU4'].map(bu=> (sum(C_MEAS[bu])+sum(C_FCST[bu]))/Math.max(1,sum(F[bu])) );
+
+// ====== KPI ======
+const kpi=[
+{label:'Przychód 2025 (Forecast, F)', val:fmt(totalF_Y), sub:'TOTAL'},
+{label:'Target 2025 (T)', val:fmt(totalT_Y), sub:'TOTAL'},
+{label:'Realizacja roku (F/T)', val:pct(attY), sub: gapY>0?`GAP ${fmt(gapY)}`:'nadwyżka'},
+{label:'YTD (I–VIII): F/T', val:pct(ytdAtt), sub:`${fmt(ytdF)} / ${fmt(ytdT)}`},
+{label:'Koszty BU 2025', val:fmt(totalBU_Y), sub:'bez overhead'},
+{label:'Overhead 2025 (alokowany)', val:fmt(totalOH_Y), sub:`≈ ${(OH_TARGET_SHARE*100).toFixed(0)}% kosztów`},
+{label:'Koszty 2025 (TOTAL)', val:fmt(totalC_Y), sub:'BU + Overhead'},
+{label:'Marża 2025 (TOTAL)', val:fmt(GM_Y), sub:'F − (BU + OH)'},
+{label:'Udział BU w Forecast (F)', val:sharesF.map(x=>(x*100).toFixed(1)).join(' / ')+'%', sub:'BU1 / BU2 / BU3 / BU4'},
+{label:'Udział BU w Target (T)', val:sharesT.map(x=>(x*100).toFixed(1)).join(' / ')+'%', sub:'BU1 / BU2 / BU3 / BU4'},
+{label:'Najmocniejszy miesiąc', val:months[bestIdx], sub:'TOTAL F'}
+];
+document.getElementById('kpiGrid').innerHTML=kpi.map(k=>`<div class="kpi"><h3>${k.label}</h3><div class="v">${k.val}</div><div class="s">${k.sub}</div></div>`).join('');
+
+const fin=[
+{label:'Koszty BU (mierzone) I–VIII', val:fmt(['BU1','BU2','BU3','BU4'].map(bu=> sum(C_MEAS[bu].slice(0,8))).reduce((a,b)=>a+b,0)), sub:'bez overhead'},
+{label:'Koszty BU (forecast) IX–XII', val:fmt(['BU1','BU2','BU3','BU4'].map(bu=> sum(C_FCST[bu].slice(8))).reduce((a,b)=>a+b,0)), sub:'bez overhead'},
+{label:'Overhead (alokowany) I–VIII', val:fmt(ytdOH), sub:'proporcjonalnie do F'},
+{label:'Overhead (alokowany) IX–XII', val:fmt(totalOH_Y-ytdOH), sub:'proporcjonalnie do F'},
+{label:'C/R roczne BU1..BU4', val: CRr.map(x=> (x*100).toFixed(0)).join(' / ')+'%', sub:'niżej = lepiej'},
+{label:'GM YTD (I–VIII)', val:fmt(ytdGM), sub:'F − (BU + OH)'}
+];
+document.getElementById('kpiFin').innerHTML=fin.map(k=>`<div class="kpi"><h3>${k.label}</h3><div class="v">${k.val}</div><div class="s">${k.sub}</div></div>`).join('');
+
+// ====== Helpers rysunku (canvas) ======
+function shadeForecast(panel){const el=panel.querySelector('.forecastShade'); const c=panel.querySelector('canvas'); if(!el||!c) return; const pad=70; const W=c.clientWidth*2; const slot=(W-2*pad)/12; const x0=pad+8*slot; el.innerHTML=''; const d=document.createElement('div'); d.style.position='absolute'; d.style.left='0'; d.style.top='0'; d.style.right='0'; d.style.bottom='0'; d.style.background='repeating-linear-gradient(45deg, rgba(255,255,255,0.03), rgba(255,255,255,0.03) 10px, rgba(255,255,255,0.06) 10px, rgba(255,255,255,0.06) 20px)'; d.style.clipPath=`inset(0 0 0 ${(x0/(W))*100}%)`; el.appendChild(d); }
+function axes(ctx,W,H,pad,maxY,labels){ctx.strokeStyle="#2a3b57"; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(pad,H-pad); ctx.lineTo(W-pad,H-pad); ctx.stroke(); ctx.beginPath(); ctx.moveTo(pad,pad); ctx.lineTo(pad,H-pad); ctx.stroke(); ctx.fillStyle="#cfe2ff"; ctx.font=`${AXIS_FONT}px Inter`; const tick=5; for(let i=0;i<=tick;i++){const y=pad+(H-2*pad)*(1-i/tick); const v=maxY*i/tick; ctx.fillText((Math.round(v/1000)*1000).toLocaleString('pl-PL'),12,y+10); ctx.strokeStyle="#223045"; ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(W-pad,y); ctx.stroke();} const bw=(W-2*pad)/labels.length; labels.forEach((lab,i)=>{const x=pad+bw*i+bw/2; ctx.save(); ctx.translate(x,H-pad+AXIS_FONT); ctx.rotate(-Math.PI/4); ctx.fillText(lab,0,0); ctx.restore();});}
+function axesDual(ctx,W,H,pad,maxYLeft,labels,maxYRight,rightLabel){axes(ctx,W,H,pad,maxYLeft,labels); // prawa oś
+ctx.fillStyle="#cfe2ff"; ctx.font=`${AXIS_FONT}px Inter`; ctx.save(); ctx.translate(W-10,0); ctx.textAlign='right'; for(let i=0;i<=5;i++){const y=pad+(H-2*pad)*(1-i/5); const v=(maxYRight*i/5)*100; ctx.fillText(v.toFixed(0)+'%',0,y+10);} ctx.restore(); if(rightLabel){ctx.fillText(rightLabel, W-10, pad-6);} }
+function drawStacked(canvas, series, colors, totals, targetTotals){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; const n=12, slot=(W-2*pad)/n, bw=slot*0.78; const maxY=Math.max(...totals,...targetTotals)*1.15; axes(ctx,W,H,pad,maxY,months); const cum=Array(n).fill(0); series.forEach((arr,si)=>{ ctx.fillStyle=colors[si]; for(let i=0;i<n;i++){const v=arr[i]; const x=pad+i*slot+(slot-bw)/2; const y0=H-pad-(cum[i]/maxY)*(H-2*pad); const h=(v/maxY)*(H-2*pad); ctx.fillRect(x,y0-h,bw,h); cum[i]+=v; }}); ctx.strokeStyle="#dfe6f1"; ctx.lineWidth=4; ctx.beginPath(); totals.forEach((v,i)=>{const x=pad+i*slot+slot/2; const y=H-pad-(v/maxY)*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); ctx.strokeStyle="#9aa6b2"; ctx.setLineDash([12,8]); ctx.beginPath(); targetTotals.forEach((v,i)=>{const x=pad+i*slot+slot/2; const y=H-pad-(v/maxY)*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); ctx.setLineDash([]); }
+function drawGrouped(canvas, labels, a, b){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; const n=labels.length, slot=(W-2*pad)/n, bw=Math.min(70, slot*0.38); const maxY=Math.max(...a,...b)*1.2; axes(ctx,W,H,pad,maxY,labels); ctx.fillStyle="#7cb342"; labels.forEach((_,i)=>{const v=a[i]; const x=pad+i*slot+(slot-2*bw-16)/2; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillRect(x,y,bw,h);}); ctx.fillStyle="#f06292"; labels.forEach((_,i)=>{const v=b[i]; const x=pad+i*slot+(slot-2*bw-16)/2+bw+16; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillRect(x,y,bw,h);}); }
+function drawLine2(canvas, labels, a, b){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; const maxY=Math.max(...a,...b)*1.15; axes(ctx,W,H,pad,maxY,labels); function line(s,color,dash){ctx.strokeStyle=color; ctx.lineWidth=4; ctx.setLineDash(dash||[]); ctx.beginPath(); s.forEach((v,i)=>{const x=pad+(W-2*pad)*i/(labels.length-1); const y=H-pad-(v/maxY)*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); ctx.setLineDash([]);} line(a,"#dfe6f1"); line(b,"#9aa6b2",[12,8]); }
+function drawDelta(canvas, labels, del){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; const n=labels.length, slot=(W-2*pad)/n, bw=Math.min(70, slot*0.6); const maxA=Math.max(...del.map(v=>Math.abs(v)))*1.2; const zeroY=H-pad-(0/maxA)*(H-2*pad); ctx.strokeStyle="#2a3b57"; ctx.beginPath(); ctx.moveTo(pad,H-pad); ctx.lineTo(W-pad,H-pad); ctx.stroke(); ctx.beginPath(); ctx.moveTo(pad,pad); ctx.lineTo(pad,H-pad); ctx.stroke(); ctx.strokeStyle="#223045"; ctx.beginPath(); ctx.moveTo(pad,zeroY); ctx.lineTo(W-pad,zeroY); ctx.stroke(); ctx.fillStyle="#cfe2ff"; ctx.font=`${AXIS_FONT}px Inter`; const bwx=(W-2*pad)/labels.length; labels.forEach((lab,i)=>{const x=pad+bwx*i+bwx/2; ctx.save(); ctx.translate(x,H-pad+AXIS_FONT); ctx.rotate(-Math.PI/4); ctx.fillText(lab,0,0); ctx.restore();}); del.forEach((g,i)=>{const x=pad+i*slot+(slot-bw)/2; const h=(Math.abs(g)/maxA)*(H-2*pad); const y=g>=0? zeroY-h:zeroY; ctx.fillStyle=g>=0?"#33d69f":"#ff5d5d"; ctx.fillRect(x,y,bw,h);}); }
+function drawBU(canvasId, Fm, Tm){const c=document.getElementById(canvasId), ctx=c.getContext('2d'), W=c.width=c.clientWidth*2, H=c.height=c.clientHeight*2, pad=70; const n=months.length; const slot=(W-2*pad)/n; const bw=slot*0.58; const maxY=Math.max(...Fm,...Tm)*1.25; axes(ctx,W,H,pad,maxY,months); ctx.fillStyle="#6ea8fe"; months.forEach((m,i)=>{const v=Fm[i]; const x=pad+i*slot+(slot-bw)/2; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillRect(x,y,bw,h);}); ctx.strokeStyle="#f5a524"; ctx.lineWidth=4; ctx.beginPath(); months.forEach((m,i)=>{const x=pad+i*slot+slot/2; const y=H-pad-(Tm[i]/maxY)*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); }
+function drawHeat(){const cont=document.getElementById('heat'); cont.innerHTML=""; const header=['',...months]; header.forEach(h=>{const d=document.createElement('div'); d.style.height='34px'; d.style.display='flex'; d.style.alignItems='center'; d.style.justifyContent='center'; d.style.border='1px solid var(--grid)'; d.style.background='#101725'; d.style.fontSize='14px'; d.textContent=h; cont.appendChild(d);}); const rows=[["BU1",...F.BU1],["BU2",...F.BU2],["BU3",...F.BU3],["BU4",...F.BU4]]; const flat=[...F.BU1,...F.BU2,...F.BU3,...F.BU4]; const minV=Math.min(...flat), maxV=Math.max(...flat); function color(v){const t=(v-minV)/(maxV-minV+1e-9); const r=Math.round(30+170*t), g=Math.round(60+90*t), b=Math.round(120+60*(1-t)); return `rgb(${r},${g},${b})`;} rows.forEach(row=>{const lab=document.createElement('div'); lab.style.height='34px'; lab.style.display='flex'; lab.style.alignItems='center'; lab.style.justifyContent='center'; lab.style.border='1px solid var(--grid)'; lab.style.background='#101725'; lab.style.fontSize='14px'; lab.textContent=row[0]; cont.appendChild(lab); row.slice(1).forEach((v,i)=>{const d=document.createElement('div'); d.style.height='34px'; d.style.border='1px solid var(--grid)'; d.style.background=color(v); d.title=`${row[0]} ${months[i]}: ${fmt(v)}`; cont.appendChild(d);});}); const flat2=[...flat].sort((a,b)=>a-b); const l1=color(flat2[0]); const l2=color(flat2[Math.floor(flat2.length/2)]); const l3=color(flat2[flat2.length-1]); document.getElementById('lg1').style.background=l1; document.getElementById('lg2').style.background=l2; document.getElementById('lg3').style.background=l3; }
+function drawLines(canvas, labels, series, colors){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; const maxY=Math.max(...series.flat())*1.15; axes(ctx,W,H,pad,maxY,labels); series.forEach((s,idx)=>{ctx.strokeStyle=colors[idx]; ctx.lineWidth=3.5; ctx.beginPath(); s.forEach((v,i)=>{const x=pad+(W-2*pad)*i/(labels.length-1); const y=H-pad-(v/maxY)*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke();}); }
+function drawStack100(canvas, labels, series, colors){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; const n=labels.length, slot=(W-2*pad)/n, bw=slot*0.65; axes(ctx,W,H,pad,100,labels); const cum=Array(n).fill(0); series.forEach((arr,si)=>{ctx.fillStyle=colors[si]; for(let i=0;i<n;i++){const x=pad+i*slot+(slot-bw)/2; const h=(arr[i]/100)*(H-2*pad); const y=H-pad-h - (cum[i]/100)*(H-2*pad); ctx.fillRect(x,y,bw,h); cum[i]+=arr[i]; }}); }
+
+// Revenue vs Costs (bars) + Margin % (line, right axis)
+function drawGM(canvas){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; const n=12, slot=(W-2*pad)/n, bw=slot*0.62; const maxY=Math.max(...totalF_M, ...totalC_M)*1.15; const maxRight=Math.max(Math.abs(Math.min(...GMp_M)), Math.abs(Math.max(...GMp_M))); const rightRange=Math.max(0.15, Math.ceil((maxRight+0.01)*10)/10); axesDual(ctx,W,H,pad,maxY,months,rightRange,"marża %"); // revenue bars
+ctx.fillStyle="#6ea8fe"; months.forEach((m,i)=>{const v=totalF_M[i]; const x=pad+i*slot+(slot-bw)/2; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillRect(x,y,bw,h);}); // BU costs
+months.forEach((m,i)=>{const vBU=C_BU_M[i]; const x=pad+i*slot+(slot-bw)/2; const h=(vBU/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillStyle = i<8? "#e57373" : "#ffb3b3"; ctx.globalAlpha=0.9; ctx.fillRect(x,y,bw,h); ctx.globalAlpha=1;}); // OH overlay
+months.forEach((m,i)=>{const vOH=OH_M[i]; const x=pad+i*slot+(slot-bw)/2; const h=(vOH/maxY)*(H-2*pad); const y=H-pad-h; ctx.globalAlpha=0.7; ctx.fillStyle="#ef9a9a"; ctx.fillRect(x,y,bw,h); ctx.globalAlpha=1;}); // margin % line (right axis)
+ctx.strokeStyle="#33d69f"; ctx.lineWidth=4; ctx.beginPath(); months.forEach((m,i)=>{const x=pad+i*slot+slot/2; const y=H-pad-(((GMp_M[i]+rightRange)/(2*rightRange)))*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); }
+
+// Porównanie BU (2 wybrane) — przychód, koszty (BU+OH), marża %
+function drawCompare(canvas, buA, buB){const ctx=canvas.getContext('2d'), W=canvas.width=canvas.clientWidth*2, H=canvas.height=canvas.clientHeight*2, pad=70; // allocate OH do BU wg udziału przychodu w danym miesiącu
+const Ftot=totalF_M; const alloc=(bu)=> months.map((_,i)=>{const buF=F[bu][i]; const share= Ftot[i]>0? buF/Ftot[i] : 0; const oh=OH_M[i]*share; const cost=(C_MEAS[bu][i]+C_FCST[bu][i])+oh; return {rev:F[bu][i], cost:cost, m: (F[bu][i]>0? (F[bu][i]-cost)/F[bu][i] : 0)};});
+const A=alloc(buA), B=alloc(buB); const rev=[...A.map(x=>x.rev), ...B.map(x=>x.rev)]; const cost=[...A.map(x=>x.cost), ...B.map(x=>x.cost)]; const maxY=Math.max(...rev,...cost)*1.15; const mAll=[...A.map(x=>x.m), ...B.map(x=>x.m)]; const maxRight=Math.max(Math.abs(Math.min(...mAll)), Math.abs(Math.max(...mAll))); const rightRange=Math.max(0.15, Math.ceil((maxRight+0.01)*10)/10); axesDual(ctx,W,H,pad,maxY,months,rightRange,"marża %"); const n=12, slot=(W-2*pad)/n, bw=slot*0.44; // A bars
+ctx.fillStyle="#6ea8fe"; months.forEach((m,i)=>{const v=A[i].rev; const x=pad+i*slot+(slot-bw)/2 - bw*0.55; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillRect(x,y,bw,h);}); ctx.fillStyle="#ef9a9a"; months.forEach((m,i)=>{const v=A[i].cost; const x=pad+i*slot+(slot-bw)/2 - bw*0.55; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.globalAlpha=0.85; ctx.fillRect(x,y,bw,h); ctx.globalAlpha=1;}); // B bars
+ctx.fillStyle="#1e90ff"; months.forEach((m,i)=>{const v=B[i].rev; const x=pad+i*slot+(slot-bw)/2 + bw*0.55; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillRect(x,y,bw,h);}); ctx.fillStyle="#e57373"; months.forEach((m,i)=>{const v=B[i].cost; const x=pad+i*slot+(slot-bw)/2 + bw*0.55; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.globalAlpha=0.85; ctx.fillRect(x,y,bw,h); ctx.globalAlpha=1;}); // margin lines
+ctx.strokeStyle="#33d69f"; ctx.lineWidth=3.5; ctx.beginPath(); months.forEach((m,i)=>{const x=pad+i*slot+slot/2-bw*0.7; const y=H-pad-(((A[i].m+rightRange)/(2*rightRange)))*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); ctx.strokeStyle="#66bb6a"; ctx.beginPath(); months.forEach((m,i)=>{const x=pad+i*slot+slot/2+bw*0.7; const y=H-pad-(((B[i].m+rightRange)/(2*rightRange)))*(H-2*pad); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); }
+
+// ====== Render ======
+(function(){ const series=[F.BU1,F.BU2,F.BU3,F.BU4]; drawStacked(document.getElementById('cStack'), series, ["#1e90ff","#4caf50","#ff9800","#e91e63"], totalF_M, totalT_M); shadeForecast(document.getElementById('cStack').parentElement); })();
+(function(){ drawLine2(document.getElementById('cCum'), months, cumulative(totalF_M), cumulative(totalT_M)); shadeForecast(document.getElementById('cCum').parentElement); })();
+(function(){ const labs=["BU1","BU2","BU3","BU4"]; const a=[sum(F.BU1),sum(F.BU2),sum(F.BU3),sum(F.BU4)], b=[sum(T.BU1),sum(T.BU2),sum(T.BU3),sum(T.BU4)]; drawGrouped(document.getElementById('cShare'), labs, a, b); })();
+(function(){ const labs=["BU1","BU2","BU3","BU4"]; const gaps=[sum(F.BU1)-sum(T.BU1), sum(F.BU2)-sum(T.BU2), sum(F.BU3)-sum(T.BU3), sum(F.BU4)-sum(T.BU4)]; const cv=document.getElementById('cGapBU'); const ctx=cv.getContext('2d'); const W=cv.width=cv.clientWidth*2, H=cv.height=cv.clientHeight*2, pad=70; const maxA=Math.max(...gaps.map(v=>Math.abs(v)))*1.2; const n=labs.length; const rowH=(H-2*pad)/n*0.7; const gap=(H-2*pad)/n*0.3; ctx.strokeStyle="#2a3b57"; ctx.beginPath(); ctx.moveTo(pad,H-pad); ctx.lineTo(W-pad,H-pad); ctx.stroke(); ctx.beginPath(); ctx.moveTo(pad,pad); ctx.lineTo(pad,H-pad); ctx.stroke(); const zeroX=pad+(0+maxA)/(2*maxA)*(W-2*pad); ctx.strokeStyle="#223045"; ctx.beginPath(); ctx.moveTo(zeroX,pad); ctx.lineTo(zeroX,H-pad); ctx.stroke(); ctx.fillStyle="#cfe2ff"; ctx.font=`${AXIS_FONT}px Inter`; labs.forEach((lab,i)=>{const y=pad+i*(rowH+gap)+rowH/2+10; ctx.fillText(lab,12,y);}); labs.forEach((lab,i)=>{const g=gaps[i]; const y=pad+i*(rowH+gap)+ (rowH*0.2); const h=rowH*0.6; const w=(Math.abs(g)/ (2*maxA))*(W-2*pad); const x= g>=0? zeroX : zeroX - w; ctx.fillStyle = g>=0?"#33d69f":"#ff5d5d"; ctx.fillRect(x,y,w,h);}); })();
+(function(){ const labs=["BU1","BU2","BU3","BU4"]; const H1=[sum(F.BU1.slice(0,6)),sum(F.BU2.slice(0,6)),sum(F.BU3.slice(0,6)),sum(F.BU4.slice(0,6))]; const H2=[sum(F.BU1.slice(6)),sum(F.BU2.slice(6)),sum(F.BU3.slice(6)),sum(F.BU4.slice(6))]; drawGrouped(document.getElementById('cH12'), labs, H1, H2); })();
+(function(){ const del=months.map((_,i)=> totalF_M[i]-totalT_M[i]); drawDelta(document.getElementById('cDeltaM'), months, del); shadeForecast(document.getElementById('cDeltaM').parentElement); })();
+['bubu1','bubu2','bubu3','bubu4'].forEach((id,i)=>{const bu=['BU1','BU2','BU3','BU4'][i]; drawBU(id, F[bu], T[bu]);});
+drawHeat();
+drawGM(document.getElementById('cGM')); document.getElementById('ohShareLbl').textContent=Math.round(OH_TARGET_SHARE*100)+'%'; shadeForecast(document.getElementById('cGM').parentElement);
+(function(){ const c=document.getElementById('cCR'); const ctx=c.getContext('2d'); const W=c.width=c.clientWidth*2,H=c.height=c.clientHeight*2,pad=70; const labels=['BU1','BU2','BU3','BU4']; const slot=(W-2*pad)/labels.length; const bw=slot*0.5; const maxY=Math.max(...CRr)*1.4; axes(ctx,W,H,pad,maxY,labels); ctx.fillStyle="#9aa6b2"; labels.forEach((lb,i)=>{const v=CRr[i]; const x=pad+i*slot+(slot-bw)/2; const h=(v/maxY)*(H-2*pad); const y=H-pad-h; ctx.fillRect(x,y,bw,h);}); const colors=["#1e90ff","#4caf50","#ff9800","#e91e63"]; const c2=document.getElementById('cCRm'); const ctx2=c2.getContext('2d'); const W2=c2.width=c2.clientWidth*2,H2=c2.height=c2.clientHeight*2; const maxM=Math.max(...[].concat(...Object.values(CRm)))*1.2; axes(ctx2,W2,H2,pad,maxM,months); ['BU1','BU2','BU3','BU4'].forEach((bu,idx)=>{ctx2.strokeStyle=colors[idx]; ctx2.lineWidth=3; ctx2.beginPath(); CRm[bu].forEach((v,i)=>{const x=pad+(W2-2*pad)*i/(months.length-1); const y=H2-pad-(v/maxM)*(H2-2*pad); if(i===0) ctx2.moveTo(x,y); else ctx2.lineTo(x,y);}); ctx2.stroke();}); })();
+(function(){ const c=document.getElementById('cCostTrendBU'); const series=[months.map((_,i)=>C_MEAS.BU1[i]+C_FCST.BU1[i]), months.map((_,i)=>C_MEAS.BU2[i]+C_FCST.BU2[i]), months.map((_,i)=>C_MEAS.BU3[i]+C_FCST.BU3[i]), months.map((_,i)=>C_MEAS.BU4[i]+C_FCST.BU4[i])]; drawLines(c, months, series, ["#1e90ff","#4caf50","#ff9800","#e91e63"]); })();
+(function(){ const totals=[0,1,2,3].map(i=> ACT.BD[i]+ACT.AM[i]+ACT.CD[i]+ACT.CM[i]); const toPct=arr=>arr.map((v,i)=> v/Math.max(1,totals[i])*100); const series=[toPct(ACT.BD),toPct(ACT.AM),toPct(ACT.CD),toPct(ACT.CM)]; drawStack100(document.getElementById('cStack100'), ['BU1','BU2','BU3','BU4'], series, ['#42a5f5','#ab47bc','#ff7043','#66bb6a']); })();
+(function(){ const c=document.getElementById('cCatTrend'); const buMonthly=[months.map((_,i)=>C_MEAS.BU1[i]+C_FCST.BU1[i]), months.map((_,i)=>C_MEAS.BU2[i]+C_FCST.BU2[i]), months.map((_,i)=>C_MEAS.BU3[i]+C_FCST.BU3[i]), months.map((_,i)=>C_MEAS.BU4[i]+C_FCST.BU4[i])]; const firmMonthly=months.map((_,i)=> buMonthly[0][i]+buMonthly[1][i]+buMonthly[2][i]+buMonthly[3][i]); const weights=buMonthly.map(bu=> bu.map((v,i)=> firmMonthly[i]>0? v/firmMonthly[i] : 0)); const alloc=(totals)=>{ const res=months.map(()=>0); for(let b=0;b<4;b++){const annual=totals[b]; const sumW=weights[b].reduce((a,b)=>a+b,0) || 1; weights[b].forEach((w,i)=>{res[i]+= annual * (w/sumW);}); } return res; }; const BDm=alloc(ACT.BD), AMm=alloc(ACT.AM), CDm=alloc(ACT.CD), CMm=alloc(ACT.CM); drawLines(c, months, [BDm,AMm,CDm,CMm], ['#42a5f5','#ab47bc','#ff7043','#66bb6a']); })();
+(function(){ const c=document.getElementById('cOH'); const ctx=c.getContext('2d'); const W=c.width=c.clientWidth*2,H=c.height=c.clientHeight*2,pad=70; const labels=['Firma']; const buSum=totalBU_Y; const oh=totalOH_Y; const totals=[buSum+oh]; const maxY=totals[0]*1.2; axes(ctx,W,H,pad,maxY,labels); const bw=(W-2*pad)*0.25; const x=pad+(W-2*pad)/2-bw/2; let cum=0; ctx.fillStyle="#e57373"; let h=(buSum/maxY)*(H-2*pad); let y=H-pad-h; ctx.fillRect(x,y,bw,h); cum+=buSum; ctx.fillStyle="#ffb3b3"; h=(oh/maxY)*(H-2*pad); y=H-pad-h-cum*(H-2*pad)/maxY; ctx.fillRect(x,y,bw,h); ctx.fillStyle="#cfe2ff"; ctx.font=`${AXIS_FONT}px Inter`; ctx.fillText('Overhead udział: '+pct(oh/Math.max(1,buSum+oh)), 12, pad+AXIS_FONT/2); })();
+
+// Porównanie BU init + interakcja
+const selA=document.getElementById('selA'); const selB=document.getElementById('selB'); const cmp=document.getElementById('cCompare'); function renderCompare(){drawCompare(cmp, selA.value, selB.value);} document.getElementById('btnSwap').onclick=()=>{const a=selA.value; selA.value=selB.value; selB.value=a; renderCompare();}; selA.onchange=renderCompare; selB.onchange=renderCompare; renderCompare();
+
+// ====== Alerty & Rekomendacje ======
+const alerts=[]; ['BU1','BU2','BU3','BU4'].forEach((bu,i)=>{ const a=sum(F[bu])/Math.max(1,sum(T[bu])); if(a<0.90) alerts.push(`Realizacja ${bu} tylko ${(a*100).toFixed(1)}% roku — niedobór vs target.`); });
+months.forEach((m,i)=>{ const dev=Math.abs(totalF_M[i]-totalT_M[i])/Math.max(1,totalT_M[i]); if(dev>0.15) alerts.push(`Odchylenie TOTAL ${m}: ${(dev*100).toFixed(0)}% vs target.`); });
+['BU1','BU2','BU3','BU4'].forEach((bu,i)=>{ const r=(sum(C_MEAS[bu])+sum(C_FCST[bu]))/Math.max(1,sum(F[bu])); if(r>0.70) alerts.push(`Wysoki C/R w ${bu}: ${(r*100).toFixed(0)}% — presja kosztowa.`); });
+GMp_M.forEach((p,i)=>{ if(p>0.15) alerts.push(`Marża % ${months[i]} wydaje się wysoka (${(p*100).toFixed(0)}%). Zweryfikuj wycenę/struktury kosztowe.`); if(p<0) alerts.push(`Marża % ${months[i]} ujemna (${(p*100).toFixed(0)}%). Sprawdź scope creep/utylizację.`); })
+const ohShare = totalOH_Y/Math.max(1,totalC_Y); if(ohShare>0.35) alerts.push(`Overhead >35% kosztów: ${(ohShare*100).toFixed(0)}%.`);
+(function(){const s=[...totalF_M].sort((a,b)=>a-b); const q=s[Math.floor(0.25*(s.length-1))]; const lots=months.filter((m,i)=> totalF_M[i]<=q); if(lots.length) alerts.push(`Okna presales (niska baza): ${lots.join(', ')}`);})();
+
+document.getElementById('alerts').innerHTML=alerts.length? alerts.map(a=>`<li>${a}</li>`).join('') : '<li class="ok">Brak krytycznych alertów.</li>';
+
+const recs=[]; recs.push(`Priorytet domykania GAP: ${['BU1','BU2','BU3','BU4'].map((b,i)=> b+' '+(sum(F[b])/Math.max(1,sum(T[b]))*100).toFixed(0)+'%').join(', ')}.`);
+recs.push(`IX–XII: podbić BD/AM w miesiącach o niskiej bazie delivery (heatmap), pipeline na Q1.`);
+recs.push(`C/R miesięczny docelowo <60% — miks ról, wzrost stawek, lepsza utylizacja.`);
+recs.push(`Model OH = ${(OH_TARGET_SHARE*100).toFixed(0)}% kosztów: po podpięciu ERP zastąpić realnymi seriami OH.`);
+
+document.getElementById('recs').innerHTML=recs.map(r=>`<li>${r}</li>`).join('');
+</script>
+</body>
+</html>
